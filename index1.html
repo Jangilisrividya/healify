@@ -1,0 +1,296 @@
+<!-- Save this as index.html -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Healify</title>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: url('healifybg.jpg') no-repeat center center fixed;
+      background-size: cover;
+      margin: 0;
+      padding: 20px 10px 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-height: 100vh;
+    }
+
+    .app-title {
+      font-size: 60px;
+      color: #2e7d32;
+      text-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+      text-align: center;
+    }
+
+    .card {
+      background: white;
+      padding: 30px;
+      border-radius: 15px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+      width: 90%;
+      max-width: 600px;
+      margin: 20px;
+    }
+
+    h2, h3 {
+      text-align: center;
+    }
+
+    input, textarea, select, button {
+      width: 100%;
+      padding: 12px;
+      margin: 8px 0;
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      font-size: 16px;
+    }
+
+    button {
+      background-color: #4CAF50;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background-color 0.3s;
+    }
+
+    button:hover {
+      background-color: #45a049;
+    }
+
+    .back-btn {
+      background-color: #f44336;
+    }
+
+    .back-btn:hover {
+      background-color: #d32f2f;
+    }
+
+    .hidden {
+      display: none;
+    }
+
+    .info-label {
+      font-weight: bold;
+    }
+
+    .required::after {
+      content: " *";
+      color: red;
+    }
+  </style>
+</head>
+<body>
+  <h1 class="app-title">Healify</h1>
+
+  <div class="card" id="roleSelection">
+    <h2>Select Role</h2>
+    <button onclick="showUserForm()">Login as User</button>
+    <button onclick="showTherapistForm()">Login as Therapist</button>
+  </div>
+
+  <div class="card hidden" id="userForm">
+    <h2>User - Enter Your Details</h2>
+    <input type="text" id="userId" placeholder="Auto-generated User ID" readonly>
+    
+    <label class="required">Full Name</label>
+    <input type="text" id="userName" placeholder="Enter full name">
+
+    <label class="required">Email</label>
+    <input type="email" id="userEmail" placeholder="Enter email">
+
+    <label class="required">Password</label>
+    <input type="password" id="userPassword" placeholder="At least 8 chars incl. special">
+
+    <label class="required">Age</label>
+    <input type="text" id="userAge" placeholder="Enter age">
+
+    <label class="required">Phone Number</label>
+    <input type="tel" id="userPhone" placeholder="10 digit number">
+
+    <label class="required">Gender</label>
+    <select id="userGender">
+      <option value="" disabled selected>Select Gender</option>
+      <option>Male</option>
+      <option>Female</option>
+      <option>Other</option>
+    </select>
+
+    <label>Blood Group (Optional)</label>
+    <input type="text" id="userBlood" placeholder="e.g. A+, O-">
+
+    <label>Guardian Name (Optional)</label>
+    <input type="text" id="userGuardian" placeholder="Guardian name">
+
+    <label class="required">Location</label>
+    <input type="text" id="userLocation" placeholder="Your city or area">
+
+    <label class="required">Describe the Problem</label>
+    <textarea id="userProblem" placeholder="Brief about the problem..."></textarea>
+
+    <label class="required">Select Therapist Type</label>
+    <select id="userTherapistType">
+      <option value="" disabled selected>Select Therapist Type</option>
+      <option>Speech Therapist</option>
+      <option>Occupational Therapist</option>
+      <option>Behavioral Therapist</option>
+      <option>Physical Therapist</option>
+    </select>
+
+    <button onclick="submitUserDetails()">Join Session</button>
+    <button class="back-btn" onclick="goBack('userForm')">Go Back</button>
+  </div>
+
+  <div class="card hidden" id="welcomeCard">
+    <h2>Welcome, <span id="welcomeUser"></span>!</h2>
+    <p>Your session has started. Select your preferred call type below.</p>
+  </div>
+
+  <div class="card hidden" id="callTypeSelection">
+    <h2>Select Call Type</h2>
+    <button onclick="selectCallType('normal')">Video Call</button>
+    <button onclick="selectCallType('textToSign')">Assistive Call</button>
+    <button onclick="selectCallType('captions')">Live Captions</button>
+    <button class="back-btn" onclick="goBack('callTypeSelection')">Go Back</button>
+  </div>
+
+  <div class="card hidden" id="therapistForm">
+    <h2>Therapist - View User Session</h2>
+    <input type="text" id="sessionIdInput" placeholder="Enter User Session ID">
+    <button onclick="viewUserInfo()">View User Info</button>
+    <div id="userDetails"></div>
+    <button class="back-btn" onclick="goBack('therapistForm')">Go Back</button>
+  </div>
+
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyByfkJhSBBXELfN896ZhZMnuHv8LF6aPo0",
+      authDomain: "healify-bb75f.firebaseapp.com",
+      databaseURL: "https://healify-bb75f-default-rtdb.firebaseio.com",
+      projectId: "healify-bb75f",
+      storageBucket: "healify-bb75f.appspot.com",
+      messagingSenderId: "1052384489609",
+      appId: "1:1052384489609:web:b79a2756108cd03be21658"
+    };
+
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    function generateUserId() {
+      return 'user_' + Math.floor(1000 + Math.random() * 9000);
+    }
+
+    function showUserForm() {
+      document.getElementById('roleSelection').classList.add('hidden');
+      document.getElementById('userForm').classList.remove('hidden');
+      document.getElementById('userId').value = generateUserId();
+    }
+
+    function showTherapistForm() {
+      document.getElementById('roleSelection').classList.add('hidden');
+      document.getElementById('therapistForm').classList.remove('hidden');
+    }
+
+    function goBack(currentSectionId) {
+      document.getElementById(currentSectionId).classList.add('hidden');
+      document.getElementById('roleSelection').classList.remove('hidden');
+    }
+
+    function submitUserDetails() {
+      const id = document.getElementById('userId').value.trim();
+      const name = document.getElementById('userName').value.trim();
+      const email = document.getElementById('userEmail').value.trim();
+      const password = document.getElementById('userPassword').value.trim();
+      const age = document.getElementById('userAge').value.trim();
+      const phone = document.getElementById('userPhone').value.trim();
+      const gender = document.getElementById('userGender').value;
+      const location = document.getElementById('userLocation').value.trim();
+      const problem = document.getElementById('userProblem').value.trim();
+      const therapistType = document.getElementById('userTherapistType').value;
+      const blood = document.getElementById('userBlood').value.trim();
+      const guardian = document.getElementById('userGuardian').value.trim();
+      const time = new Date().toLocaleString();
+
+      if (!name || !email || !password || !age || !phone || !gender || !location || !problem || !therapistType) {
+        alert("Please fill all ⭐ marked fields.");
+        return;
+      }
+
+      if (!/^\d{10}$/.test(phone)) {
+        alert("Phone must be exactly 10 digits.");
+        return;
+      }
+
+      if (!/^\d{1,2}$/.test(age)) {
+        alert("Enter valid age.");
+        return;
+      }
+
+      if (!/^(?=.*[A-Za-z])(?=.*\d)(?=.*[@$!%*?&])[A-Za-z\d@$!%*?&]{8,}$/.test(password)) {
+        alert("Password must include letters, numbers, and special characters.");
+        return;
+      }
+
+      db.ref("sessions/" + id).set({
+        name, email, password, age, phone, gender, location,
+        problem, therapistType, blood, guardian, time, sessionCount: 1
+      }).then(() => {
+        document.getElementById('userForm').classList.add('hidden');
+        document.getElementById('welcomeCard').classList.remove('hidden');
+        document.getElementById('callTypeSelection').classList.remove('hidden');
+        document.getElementById('welcomeUser').innerText = name;
+      });
+    }
+
+    function selectCallType(type) {
+      const id = document.getElementById('userId').value;
+      db.ref("sessions/" + id).update({ callType: type }).then(() => {
+        alert(`Selected: ${type}`);
+        redirectToCall(type, id, 'user');
+      });
+    }
+
+    function viewUserInfo() {
+      const sessionId = document.getElementById('sessionIdInput').value;
+      const userDetailsDiv = document.getElementById('userDetails');
+      db.ref("sessions/" + sessionId).get().then(snapshot => {
+        if (snapshot.exists()) {
+          const data = snapshot.val();
+          userDetailsDiv.innerHTML = `
+            <h3>User Info</h3>
+            <p><strong>Name:</strong> ${data.name}</p>
+            <p><strong>Email:</strong> ${data.email}</p>
+            <p><strong>Age:</strong> ${data.age}</p>
+            <p><strong>Gender:</strong> ${data.gender}</p>
+            <p><strong>Phone:</strong> ${data.phone}</p>
+            <p><strong>Location:</strong> ${data.location}</p>
+            <p><strong>Problem:</strong> ${data.problem}</p>
+            <p><strong>Call Type:</strong> ${data.callType || "Not selected"}</p>
+            <button onclick="proceedToCall('${sessionId}', '${data.callType}')">Proceed to Call</button>
+          `;
+        } else {
+          alert("No session found with that ID.");
+        }
+      });
+    }
+
+    function proceedToCall(sessionId, callType) {
+      redirectToCall(callType, sessionId, 'therapist');
+    }
+
+    function redirectToCall(type, id, role) {
+      const page = {
+        normal: 'videocall.html',
+        textToSign: 'sign.html',
+        captions: 'captions.html'
+      }[type];
+      if (page) window.location.href = `${page}?sessionId=${id}&role=${role}`;
+      else alert("Invalid call type.");
+    }
+  </script>
+</body>
+</html>

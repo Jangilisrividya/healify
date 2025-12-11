@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Healify Video Call</title>
+  <style>
+    body {
+      margin: 0;
+      background-color: #1e1e1e;
+      font-family: 'Segoe UI', sans-serif;
+    }
+
+    .video-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    #localVideo {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      width: 180px;
+      height: 130px;
+      border-radius: 10px;
+      border: 2px solid white;
+      z-index: 2;
+    }
+
+    #remoteVideo {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: #000;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    .controls {
+      position: absolute;
+      bottom: 30px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 20px;
+      z-index: 3;
+    }
+
+    .btn {
+      width: 55px;
+      height: 55px;
+      border-radius: 50%;
+      border: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 20px;
+      cursor: pointer;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+      transition: transform 0.2s;
+    }
+
+    .btn:hover {
+      transform: scale(1.1);
+    }
+
+    .btn-green {
+      background-color: #34c759;
+      color: white;
+    }
+
+    .btn-red {
+      background-color: #ff3b30;
+      color: white;
+    }
+
+    .id-container {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      background-color: #ffffff10;
+      padding: 10px 20px;
+      border-radius: 8px;
+      color: white;
+      z-index: 3;
+    }
+
+    .id-container input {
+      padding: 6px 10px;
+      border-radius: 5px;
+      border: none;
+      margin-right: 10px;
+    }
+
+    .id-container button {
+      background-color: #007aff;
+      color: white;
+      border: none;
+      padding: 6px 12px;
+      border-radius: 5px;
+      cursor: pointer;
+      margin-top: 6px;
+    }
+
+    #myId {
+      margin-top: 8px;
+      font-size: 14px;
+      color: lightgreen;
+    }
+
+    .caption-box {
+      position: absolute;
+      bottom: 100px;
+      left: 50%;
+      transform: translateX(-50%);
+      background-color: rgba(0, 0, 0, 0.7);
+      color: white;
+      padding: 12px 18px;
+      border-radius: 10px;
+      font-size: 18px;
+      max-width: 70%;
+      text-align: center;
+      z-index: 3;
+    }
+  </style>
+</head>
+<body>
+  <div class="video-container">
+    <video id="remoteVideo" autoplay playsinline></video>
+    <video id="localVideo" autoplay playsinline muted></video>
+
+    <div class="controls">
+      <button class="btn btn-green" id="videoBtn">📷</button>
+      <button class="btn btn-green" id="micBtn">🎤</button>
+      <button class="btn btn-red" id="endCallBtn">📞</button>
+    </div>
+
+    <div class="id-container">
+      <div>
+        <input type="text" id="peerIdInput" placeholder="Enter Other Person's ID" />
+        <button onclick="connectToPeer()">Connect</button>
+      </div>
+      <div id="myId">Your ID: ...</div>
+      <button onclick="goBack()">⬅ Go Back</button>
+    </div>
+
+    <div class="caption-box" id="captionBox">Captions will appear here...</div>
+  </div>
+
+  <script src="https://unpkg.com/peerjs@1.4.7/dist/peerjs.min.js"></script>
+  <script>
+    const peer = new Peer();
+    const localVideo = document.getElementById('localVideo');
+    const remoteVideo = document.getElementById('remoteVideo');
+    const myIdDisplay = document.getElementById('myId');
+    const captionBox = document.getElementById('captionBox');
+
+    let localStream;
+    let conn;
+    let recognition;
+
+    peer.on('open', id => {
+      myIdDisplay.textContent = "Your ID: " + id;
+    });
+
+    navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(stream => {
+      localStream = stream;
+      localVideo.srcObject = stream;
+
+      peer.on('call', call => {
+        call.answer(localStream);
+        call.on('stream', remoteStream => {
+          remoteVideo.srcObject = remoteStream;
+        });
+      });
+
+      peer.on('connection', connection => {
+        conn = connection;
+        conn.on('data', showCaption);
+        conn.on('open', startCaptions);
+      });
+    }).catch(err => {
+      alert("Camera/Mic access denied. Please allow permissions.");
+      console.error(err);
+    });
+
+    function connectToPeer() {
+      const targetId = document.getElementById('peerIdInput').value.trim();
+      if (!targetId) return alert("Please enter an ID");
+
+      const call = peer.call(targetId, localStream);
+      call.on('stream', remoteStream => {
+        remoteVideo.srcObject = remoteStream;
+      });
+
+      conn = peer.connect(targetId);
+      conn.on('open', () => {
+        console.log("Connected for captions");
+        startCaptions();
+      });
+      conn.on('data', showCaption);
+    }
+
+    function showCaption(text) {
+      captionBox.textContent = text || '...';
+    }
+
+    function startCaptions() {
+      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SpeechRecognition) {
+        captionBox.textContent = "Speech Recognition not supported.";
+        return;
+      }
+
+      if (recognition) recognition.stop(); // stop previous instance
+      recognition = new SpeechRecognition();
+      recognition.continuous = true;
+      recognition.interimResults = true;
+      recognition.lang = 'en-IN';
+
+      recognition.onresult = event => {
+        let transcript = '';
+        for (let i = event.resultIndex; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        showCaption(transcript);
+        if (conn && conn.open) {
+          conn.send(transcript);
+        }
+      };
+
+      recognition.onerror = e => console.error('Speech error:', e);
+      recognition.start();
+    }
+
+    document.getElementById('micBtn').addEventListener('click', (event) => {
+      const track = localStream.getAudioTracks()[0];
+      track.enabled = !track.enabled;
+      event.target.textContent = track.enabled ? "🎤" : "🔇";
+    });
+
+    document.getElementById('videoBtn').addEventListener('click', (event) => {
+      const track = localStream.getVideoTracks()[0];
+      track.enabled = !track.enabled;
+      event.target.textContent = track.enabled ? "📷" : "🚫";
+    });
+
+    document.getElementById('endCallBtn').addEventListener('click', () => {
+      location.reload();
+    });
+
+    function goBack() {
+      // Replace with actual homepage or previous screen
+      window.location.href = "final.html";
+    }
+  </script>
+</body>
+</html>

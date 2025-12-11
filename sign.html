@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Assistive Call</title>
+  <style>
+    body {
+      font-family: Arial;
+      background: #e3f2f1;
+      margin: 0;
+      padding: 0;
+      text-align: center;
+    }
+    h2 {
+      margin-top: 20px;
+    }
+    #videoWrapper {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      margin: 20px;
+    }
+    video {
+      width: 300px;
+      height: 230px;
+      border-radius: 10px;
+      background: #000;
+    }
+    #controls, #chatBox {
+      margin: 20px;
+    }
+    #signOutput {
+      margin-top: 20px;
+    }
+    input[type="text"], input[type="button"], textarea {
+      padding: 8px;
+      margin: 5px;
+      border-radius: 5px;
+      border: 1px solid #aaa;
+    }
+    button {
+      padding: 8px 14px;
+      margin: 5px;
+      border-radius: 5px;
+      border: none;
+      background-color: #008080;
+      color: white;
+      cursor: pointer;
+    }
+    button:hover {
+      background-color: #006666;
+    }
+    #peerIdDisplay {
+      margin: 10px;
+      font-weight: bold;
+    }
+    #chatMessages {
+      width: 80%;
+      max-width: 500px;
+      height: 150px;
+      border: 1px solid #ccc;
+      background: white;
+      overflow-y: auto;
+      margin: 0 auto 10px;
+      padding: 10px;
+      text-align: left;
+    }
+  </style>
+</head>
+<body>
+
+  <h2>Assistive Call</h2>
+
+  <div id="peerIdDisplay">Connecting...</div>
+
+  <div>
+    <input type="text" id="myId" placeholder="Your ID (optional)" />
+    <input type="text" id="otherId" placeholder="Connect to ID" />
+    <button onclick="connectToPeer()">Connect</button>
+  </div>
+
+  <div id="videoWrapper">
+    <video id="localVideo" autoplay muted></video>
+    <video id="remoteVideo" autoplay></video>
+  </div>
+
+  <div id="controls">
+    <input type="text" id="textInput" placeholder="Type text to convert to ISL video" />
+    <button onclick="sendText()">Send</button>
+    <button onclick="endCall()">End Call</button>
+  </div>
+
+  <div id="signOutput">
+    <p><strong>Sign Output:</strong> <span id="signLabel">None</span></p>
+    <div id="videoContainer"></div>
+  </div>
+
+  <div id="chatBox">
+    <h3>Chat</h3>
+    <div id="chatMessages"></div>
+    <input type="text" id="chatInput" placeholder="Type your message" />
+    <button onclick="sendChat()">Send Chat</button>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.4.7/dist/peerjs.min.js"></script>
+  <script>
+    let peer, conn, call;
+    let localStream;
+
+    const localVideo = document.getElementById("localVideo");
+    const remoteVideo = document.getElementById("remoteVideo");
+    const peerIdDisplay = document.getElementById("peerIdDisplay");
+
+    navigator.mediaDevices.getUserMedia({ video: true, audio: true }).then(stream => {
+      localStream = stream;
+      localVideo.srcObject = stream;
+
+      const myIdInput = document.getElementById("myId").value.trim();
+      peer = new Peer(myIdInput || undefined);
+
+      peer.on('open', id => {
+        peerIdDisplay.textContent = "Your ID: " + id;
+      });
+
+      peer.on('call', incomingCall => {
+        incomingCall.answer(localStream);
+        incomingCall.on('stream', remoteStream => {
+          remoteVideo.srcObject = remoteStream;
+        });
+        call = incomingCall;
+      });
+
+      peer.on('connection', c => {
+        conn = c;
+        conn.on('data', handleIncomingData);
+      });
+
+    }).catch(err => {
+      console.error("Media error:", err);
+      peerIdDisplay.textContent = "Media access error.";
+    });
+
+    function connectToPeer() {
+      const otherId = document.getElementById("otherId").value.trim();
+      if (!otherId || !peer || !localStream) return;
+
+      call = peer.call(otherId, localStream);
+      call.on('stream', remoteStream => {
+        remoteVideo.srcObject = remoteStream;
+      });
+
+      conn = peer.connect(otherId);
+      conn.on('data', handleIncomingData);
+    }
+
+    function handleIncomingData(data) {
+      if (typeof data === 'string') {
+        if (data.startsWith("chat:")) {
+          const chatMessage = data.replace("chat:", "");
+          addChatMessage("Peer: " + chatMessage);
+        } else {
+          document.getElementById("signLabel").textContent = data;
+          playVideo(data);
+        }
+      }
+    }
+
+    function sendText() {
+      const text = document.getElementById("textInput").value.trim().toLowerCase();
+      if (text === "") return;
+
+      if (conn && conn.open) {
+        conn.send(text);
+      }
+
+      document.getElementById("signLabel").textContent = text;
+      playVideo(text);
+      document.getElementById("textInput").value = "";
+    }
+
+    function playVideo(phrase) {
+      const folderName = phrase.split(" ").map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+      const fileName = phrase.toLowerCase() + ".mp4";
+      const videoPath = `isl_videos/signs/${folderName}/${fileName}`;
+
+      const videoContainer = document.getElementById("videoContainer");
+      videoContainer.innerHTML = `
+        <video width="300" height="220" controls autoplay>
+          <source src="${videoPath}" type="video/mp4">
+          Your browser does not support the video tag.
+        </video>
+      `;
+    }
+
+    function sendChat() {
+      const msg = document.getElementById("chatInput").value.trim();
+      if (msg === "") return;
+
+      addChatMessage("You: " + msg);
+
+      if (conn && conn.open) {
+        conn.send("chat:" + msg);
+      }
+
+      document.getElementById("chatInput").value = "";
+    }
+
+    function addChatMessage(msg) {
+      const chatBox = document.getElementById("chatMessages");
+      const div = document.createElement("div");
+      div.textContent = msg;
+      chatBox.appendChild(div);
+      chatBox.scrollTop = chatBox.scrollHeight;
+    }
+
+    function endCall() {
+      if (call) call.close();
+      if (conn) conn.close();
+      if (peer) peer.destroy();
+
+      // Stop local media stream
+      if (localStream) {
+        localStream.getTracks().forEach(track => track.stop());
+      }
+
+      window.location.href = "final.html";
+    }
+  </script>
+</body>
+</html>
